@@ -17,13 +17,34 @@ class NounPhrase():
 
     @property
     def grounding(self):
+        # A bare literal NP (apply_vector) never resolves against the scene —
+        # its "grounding" is just the numeric payload the token already
+        # carries. Exposed under the same 'vectors' (plural, list-shaped) key
+        # scene-object grounding uses, so a caller reading .grounding doesn't
+        # need to special-case "one NP" vs. "a ConjunctionPhrase of NPs" —
+        # ConjunctionPhrase.grounding concatenates these lists in order. This
+        # takes priority over self._grounding: Layer 2's scene-object
+        # grounding runs unconditionally on every NP and would otherwise
+        # leave an empty "no scene object found" result in place here, since
+        # a literal was never a candidate for scene grounding to begin with.
+        if self.noun == "vector" and self._literal_values is not None:
+            return {"vectors": [self._literal_values]}
         return self._grounding
 
-    @grounding.setter  
+    @grounding.setter
     def grounding(self, value):
         if value is not None and not isinstance(value, dict):
             raise TypeError(f"Grounding must be dict or None, got {type(value)}")
         self._grounding = value
+
+    @property
+    def _literal_values(self):
+        """Raw (x, y, z) tuple from this NP's literal token, if it has one."""
+        for tok in self.consumed_tokens:
+            data = getattr(tok, "data", None)
+            if data and "values" in data:
+                return data["values"]
+        return None
 
     def apply_determiner(self, tok):
         self.is_unit = self.is_unit or tok.isa("measure")

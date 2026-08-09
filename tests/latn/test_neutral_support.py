@@ -25,3 +25,10 @@ def test_core_literal_decoder_preserves_values_without_host_coordinates(neutral_
     assert token.isa("literal")
     assert not token.isa("vector")
     assert token.data["values"] == (1.0, 2.0, 3.0)
+
+
+def test_core_literal_decoder_accepts_two_value_brackets(neutral_latn):
+    """A 2D host (no z-coordinate) writes "[x,y]" — z defaults to 0.0."""
+    token = tokenize_best("[15,50]")[0]
+    assert token.isa("literal")
+    assert token.data["values"] == (15.0, 50.0, 0.0)

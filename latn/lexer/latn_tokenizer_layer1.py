@@ -31,8 +31,8 @@ def latn_tokenize_layer1(sentence: str) -> List[TokenizationHypothesis]:
         r"""\s*(
             \[             # opening bracket
             \s*-?\d+(\.\d+)?\s*,     # x
-            \s*-?\d+(\.\d+)?\s*,     # y
-            \s*-?\d+(\.\d+)?\s*      # z
+            \s*-?\d+(\.\d+)?\s*      # y
+            (,\s*-?\d+(\.\d+)?\s*)?  # optional z
             \]             # closing bracket
             | -?\d+(?:\.\d+)?         # standalone number (int or float)
             | '[\w\s]+'     # quoted words (single quotes)
@@ -132,8 +132,9 @@ def process_token_group(tok: str, group_size: int) -> Tuple[VectorSpace, float, 
     
     elif tok.startswith("[") and tok.endswith("]"):
         nums = re.findall(r"-?\d+(?:\.\d+)?", tok)
-        if len(nums) == 3:
-            x, y, z = map(float, nums)
+        if len(nums) in (2, 3):
+            x, y = float(nums[0]), float(nums[1])
+            z = float(nums[2]) if len(nums) == 3 else 0.0
             from latn.lexer.literal_decoder import get_active_literal_decoder
             vs = get_active_literal_decoder().decode((x, y, z))
             vs.word = tok

@@ -53,19 +53,34 @@ class ConjunctionPhrase:
 
     @property
     def grounding(self):
-        """Return the grounding information for the conjunction phrase."""
+        """Return the grounding information for the conjunction phrase.
+
+        A caller reading .grounding never needs to know whether it has one
+        phrase or many: 'scene_objects' merges into a set (unordered, as
+        object identity is what matters for "take the torch and the shield"),
+        while 'vectors' concatenates in phrase order (order matters for a
+        literal-coordinate route — "[x1,y1], [x2,y2]" is a path, not a set).
+        """
         all_grounded = True
         all_objects = set()
+        all_vectors = []
         for phrase in self.phrases:
-            if hasattr(phrase, 'grounding') and phrase.grounding:
-                if 'scene_objects' in phrase.grounding:
-                    all_objects.update(phrase.grounding['scene_objects'])
+            g = phrase.grounding if hasattr(phrase, 'grounding') else None
+            if g:
+                if 'scene_objects' in g:
+                    all_objects.update(g['scene_objects'])
+                if 'vectors' in g:
+                    all_vectors.extend(g['vectors'])
             else:
                 all_grounded = False
-        if all_grounded and all_objects:
-            return {'scene_objects': all_objects}
-        else:
-            return None  
+        if not all_grounded:
+            return None
+        result = {}
+        if all_objects:
+            result['scene_objects'] = all_objects
+        if all_vectors:
+            result['vectors'] = all_vectors
+        return result or None
         
     def add_prepositional_phrase(self, phrase):
         for np in self.phrases:
