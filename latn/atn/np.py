@@ -9,10 +9,6 @@ from latn.pos.noun_phrase import NounPhrase
 
 # --- Build the Noun Phrase ATN ---
 def build_np_atn(np: NounPhrase, ts: TokenStream):
-    # Helper function to check if token is a non-comparative adjective
-    def is_non_comparative_adjective(tok):
-        return is_adjective(tok) and tok.scalar_projection("comp") == 0.0
-
     def is_adjective_modifier(tok):
         """True when an adjective-typed token should be consumed as a MODIFIER
         rather than the noun head.
@@ -51,12 +47,11 @@ def build_np_atn(np: NounPhrase, ts: TokenStream):
     det = ATNState("NP-DET")
     adj = ATNState("NP-ADJ")
     adj_conj = ATNState("NP-ADJ-CONJ")  # New state for handling conjunctions between adjectives
-    adj_after_pronoun = ATNState("NP-ADJ-AFTER-PRONOUN")
     noun = ATNState("NP-NOUN")
     end = ATNState("NP-END")
 
     start.add_arc(is_determiner, lambda _, tok: np.apply_determiner(tok), det)
-    start.add_arc(is_pronoun, lambda _, tok: np.apply_pronoun(tok), adj_after_pronoun)
+    start.add_arc(is_pronoun, lambda _, tok: np.apply_pronoun(tok), end)
     start.add_arc(is_vector, lambda _, tok: np.apply_vector(tok), end)
     
     # LATN Extension: Allow NPs to start with adjectives, adverbs, or nouns
@@ -98,29 +93,6 @@ def build_np_atn(np: NounPhrase, ts: TokenStream):
     adj_conj.add_arc(is_adverb, lambda _, tok: np.apply_adverb(tok), adj_conj)
     adj_conj.add_arc(is_adjective_modifier, lambda _, tok: np.apply_adjective(tok), adj)
 
-    adj_after_pronoun.add_arc(is_adverb, lambda _, tok: np.apply_adverb(tok), adj_after_pronoun)
-    # Allow adjectives after pronouns, but NOT comparative adjectives (let VP handle those)
-    adj_after_pronoun.add_arc(is_non_comparative_adjective, lambda _, tok: np.apply_adjective(tok), adj_after_pronoun)
-    # Handle conjunctions between adjectives after pronouns - but only if followed by adjective
-    def is_conjunction_followed_by_adjective(tok):
-        if not is_conjunction(tok):
-            return False
-        # Peek ahead to see if next token is an adjective
-        current_pos = ts.position
-        next_tok = None
-        if current_pos + 1 < len(ts.tokens):
-            next_tok = ts.tokens[current_pos + 1]
-        return next_tok and is_adjective(next_tok)
-    
-    adj_after_pronoun.add_arc(is_conjunction_followed_by_adjective, lambda _, tok: None, adj_conj)
-    # End on various boundary conditions but don't consume tokens
-    adj_after_pronoun.add_arc(any_of(is_verb, is_tobe, is_conjunction, is_adjective), noop, end)
-    adj_after_pronoun.add_arc(is_none, noop, end)
-    # Terminate on unknown tokens after pronouns - this ensures pronouns can end properly
-    adj_after_pronoun.add_arc(is_unknown, noop, end)
-    # Also end on prepositions and numbers that might follow pronouns
-    adj_after_pronoun.add_arc(any_of(is_preposition, is_number), noop, end)
-
     # ADJ or DET → NOUN (proper noun also accepted as head: "the dwarf Amara").
     # A noun that modifies a following noun (compound) routes back to ADJ to
     # keep looking for the head; the final noun falls through to the head arc.
@@ -130,7 +102,7 @@ def build_np_atn(np: NounPhrase, ts: TokenStream):
         state.add_arc(is_proper_noun, lambda _, tok: np.apply_noun(tok), noun)
 
     # Allow ADJ state to end on various conditions
-    adj.add_arc(is_none, noop, end)
+    adj.add_arc(any_of(is_none, is_preposition), noop, end)
     adj.add_arc(any_of(is_verb, is_tobe, is_conjunction), noop, end)
     # Terminate on unknown tokens after adjectives
     adj.add_arc(is_unknown, noop, end)

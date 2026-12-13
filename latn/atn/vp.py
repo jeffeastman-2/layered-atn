@@ -62,6 +62,9 @@ def build_vp_atn(vp: VerbPhrase, ts: TokenStream):
     after_pp.add_arc(any_of(is_verb, is_tobe), noop, end)
     after_pp.add_arc(is_anything_no_consume, noop, end)   # stray trailing token -> reduce (see after_np)
 
+    # A result adjective can take a comparative PP, as in "bigger than the box".
+    after_adj.add_arc(is_pp_token, lambda _, tok: vp.apply_pp(_extract_pp_from_token(tok)), after_pp)
+
     # After adjective complement: can have more adjectives or end
     after_adj.add_arc(is_adjective, lambda _, tok: vp.apply_adjective(tok), after_adj)
     after_adj.add_arc(is_none, noop, end)
