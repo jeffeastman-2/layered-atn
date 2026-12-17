@@ -59,9 +59,13 @@ class VerbPhrase():
         self.prepositions.append(pp_obj)
 
     def apply_adjective(self, tok):
-        self.adjective_complements.append(tok.word)
-        self.complement_phrases.append(getattr(tok, "phrase", None) or tok)
-        debug_print(f"✅ VP applying adjective complement: {tok.word}")
+        # An adjective-only NP has a display label like "NP(green)".
+        # Keep its source words for display and its full vector for the host.
+        phrase = getattr(tok, "phrase", None)
+        text = phrase.get_original_text() if hasattr(phrase, "get_original_text") else None
+        self.adjective_complements.append(text or tok.word)
+        self.complement_phrases.append(phrase if phrase is not None else tok)
+        debug_print(f"✅ VP applying adjective complement: {text or tok.word}")
         debug_print(f"✅ Current adjective complements: {self.adjective_complements}")
 
     def is_imperative(self):

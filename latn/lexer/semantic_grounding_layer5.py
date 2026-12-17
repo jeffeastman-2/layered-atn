@@ -2,12 +2,11 @@
 """
 LATN Layer 5 Semantic Grounding
 
-This module provides semantic grounding and execution capabilities for LATN Layer 5 
-Sentence tokens. It takes well-formed sentences and executes them in the scene.
+The active host policy filters sentence hypotheses. Actions stay with the host.
 """
 
-from typing import List
-from dataclasses import dataclass
+from typing import List, Optional
+from latn.lexer.layer_result import LayerResult, Layer5GroundingResult
 
 from latn.pos.conjunction_phrase import ConjunctionPhrase
 from latn.pos.sentence_phrase import SentencePhrase
@@ -15,27 +14,20 @@ from latn.lexer.scene_adapter import SceneAdapter
 from latn.lexer.hypothesis import TokenizationHypothesis
 
 
-@dataclass
-class Layer5GroundingResult:
-    """Result of Layer 5 semantic grounding operation."""
-    success: bool
-    confidence: float
-    executed_actions: List[str]
-    scene_changes: List[str]
-    description: str = ""
-
-
 class Layer5SemanticGrounder:
-    """Semantic grounding and execution for LATN Layer 5 Sentence tokens.
+    """Semantic grounding for LATN Layer 5 Sentence tokens.
 
     Layer 5 evaluates the hypotheses to reject those that are not well-formed
     or do not align with the current scene context.
     """
 
-    def __init__(self, scene_model: SceneAdapter):
+    def __init__(self, scene_model: Optional[SceneAdapter]):
         self.scene_model = scene_model
-        
-    
+
+    def process(self, result: LayerResult, *, ground: bool) -> None:
+        if ground:
+            result.hypotheses = self.ground_layer5(result.hypotheses)
+
     def ground_layer5(self, hypotheses: List[TokenizationHypothesis]) -> List[TokenizationHypothesis]:
         """Apply grounding to hypotheses following the pattern of other layers.
         
@@ -74,22 +66,7 @@ class Layer5SemanticGrounder:
 
         return grounded_hypotheses
 
-    def extract_sentence_phrases(self, hypothesis: TokenizationHypothesis) -> List[SentencePhrase]:
-        """Extract sentence phrases from a tokenization hypothesis.
-
-        Args:
-            hypothesis: The tokenization hypothesis to extract from.
-
-        Returns:
-            List of extracted SentencePhrase objects.
-        """
-        sentence_phrases = []
-        for token in hypothesis.tokens:
-            sp = token.phrase if hasattr(token, 'phrase') else None
-            if sp and isinstance(sp, SentencePhrase):
-                sentence_phrases.append(sp)
-            elif sp and isinstance(sp, ConjunctionPhrase):
-                for part in sp.phrases:
-                    if isinstance(part, SentencePhrase):
-                        sentence_phrases.append(part)
-        return sentence_phrases
+    @staticmethod
+    def extract_sentence_phrases(hypothesis: TokenizationHypothesis) -> List[SentencePhrase]:
+        """Compatibility wrapper for direct phrase extraction."""
+        return hypothesis.get_phrases(SentencePhrase)

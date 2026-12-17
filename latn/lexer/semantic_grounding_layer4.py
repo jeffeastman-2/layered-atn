@@ -8,20 +8,12 @@ The per-VP validity verdict is delegated to the active VPGroundingPolicy
 does NOT execute actions or modify the scene.
 """
 
-from typing import List
-from dataclasses import dataclass
+from typing import List, Optional
+from latn.lexer.layer_result import LayerResult, Layer4GroundingResult
 
 from latn.lexer.scene_adapter import SceneAdapter
 from latn.lexer.hypothesis import TokenizationHypothesis
 from latn.lexer.vp_policy import get_active_vp_policy
-
-
-@dataclass
-class Layer4GroundingResult:
-    """Result of Layer 4 semantic grounding operation."""
-    success: bool
-    confidence: float
-    description: str = ""
 
 
 class Layer4SemanticGrounder:
@@ -32,8 +24,12 @@ class Layer4SemanticGrounder:
     VPGroundingPolicy so non-Engraf domains are not fail-closed-rejected.
     """
 
-    def __init__(self, scene_model: SceneAdapter):
+    def __init__(self, scene_model: Optional[SceneAdapter]):
         self.scene_model = scene_model
+
+    def process(self, result: LayerResult, *, ground: bool) -> None:
+        if ground:
+            result.hypotheses = self.ground_layer4(result.hypotheses)
 
     def ground_layer4(self, hypotheses: List[TokenizationHypothesis]) -> List[TokenizationHypothesis]:
         """Eliminate hypotheses whose verb phrases are invalid under the

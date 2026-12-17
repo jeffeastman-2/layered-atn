@@ -11,12 +11,14 @@ It now lives at engraf.llm_layer6.structure.Layer6Structure and is
 attached by L6 code as `hyp.l6` when needed.
 """
 
-from typing import List
+from typing import List, TypeVar
 from dataclasses import dataclass, field
 
 from latn.lexer.vector_space import VectorSpace
 from latn.pos.conjunction_phrase import ConjunctionPhrase
 from latn.pos.noun_phrase import NounPhrase
+
+T = TypeVar("T")
 
 
 @dataclass
@@ -46,6 +48,21 @@ class TokenizationHypothesis:
     def get_tokens_of_type(self, token_type: str) -> List[VectorSpace]:
         """Get all tokens of a specific type (e.g., 'NP', 'PP', 'VP')."""
         return [token for token in self.tokens if token.isa(token_type)]
+
+    def get_phrases(self, phrase_type: type[T]) -> list[T]:
+        """Return direct phrases in token order, expanding one coordination level.
+
+        Request ConjunctionPhrase to retain the group itself. Attached and
+        embedded phrases stay inside their owners. No grounding is forced.
+        """
+        phrases: list[T] = []
+        for token in self.tokens:
+            phrase = getattr(token, "phrase", None)
+            if isinstance(phrase, phrase_type):
+                phrases.append(phrase)
+            elif isinstance(phrase, ConjunctionPhrase):
+                phrases.extend(part for part in phrase.phrases if isinstance(part, phrase_type))
+        return phrases
 
     def has_token_type(self, token_type: str) -> bool:
         """Check if this hypothesis contains any tokens of the specified type."""

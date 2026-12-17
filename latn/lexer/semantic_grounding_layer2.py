@@ -7,7 +7,7 @@ It bridges between parsed NounPhrase structures and scene objects.
 """
 
 from typing import List, Optional, Tuple
-from dataclasses import dataclass
+from latn.lexer.layer_result import LayerResult, Layer2GroundingResult
 import copy
 from itertools import product
 
@@ -16,22 +16,6 @@ from latn.lexer.scene_adapter import SceneAdapter, GroundedEntity
 from latn.lexer.hypothesis import TokenizationHypothesis
 from latn.lexer.grounding_promise import GroundingPromise
 
-
-@dataclass
-class Layer2GroundingResult:
-    """Result of Layer 2 semantic grounding operation."""
-    success: bool
-    confidence: float
-    resolved_objects: List[GroundedEntity] = None  # Changed to list to support plural pronouns
-    grounded_noun_phrase: Optional[NounPhrase] = None  # The NP with grounding info added
-    description: str = ""
-    alternative_matches: List[Tuple[float, GroundedEntity]] = None
-    
-    def __post_init__(self):
-        if self.resolved_objects is None:
-            self.resolved_objects = []
-        if self.alternative_matches is None:
-            self.alternative_matches = []
 
 class GroundingOption:
     original_np: NounPhrase
@@ -48,8 +32,14 @@ class GroundingOption:
 class Layer2SemanticGrounder:
     """Semantic grounding for LATN Layer 2 NounPhrase tokens."""
     
-    def __init__(self, scene_model: SceneAdapter):
+    def __init__(self, scene_model: Optional[SceneAdapter]):
         self.scene_model = scene_model
+
+    def process(self, result: LayerResult, *, ground: bool) -> None:
+        if ground:
+            result.hypotheses, result.grounding_results = self.ground_layer2(
+                layer2_hypotheses=result.hypotheses
+            )
 
     def _promise(self, np: NounPhrase) -> GroundingPromise:
         """Build the complete grounding computation for an NP.
@@ -207,30 +197,9 @@ class Layer2SemanticGrounder:
             )
     
     def extract_noun_phrases(self, layer2_hypotheses: List[TokenizationHypothesis]) -> List[NounPhrase]:
-        """Extract NounPhrase objects from Layer 2 processing.
-        
-        The token stream is the single source of truth - NP tokens are already
-        properly placed in the tokens list by replace_np_sequences().
-        
-        Clean semantics:
-        - If grounding was enabled: Return SceneObjectPhrase for grounded NPs + NounPhrase for unbound NPs
-        - If grounding was disabled: Return only NounPhrase objects (all NPs)
-        """
-        noun_phrases = []
-        
-        for i, hypothesis in enumerate(layer2_hypotheses):
-            # Look for NP tokens in the hypothesis token stream
-            for j, token in enumerate(hypothesis.tokens):
-                if token.isa("NP"):
-                    if token.isa("conj"):
-                        conj = token.phrase
-                        for np in conj.phrases:
-                            noun_phrases.append(np)
-                    else:
-                        noun_phrases.append(token.phrase)
-            
-        return noun_phrases
-    
+        """Compatibility wrapper for direct phrase extraction."""
+        return [p for h in layer2_hypotheses for p in h.get_phrases(NounPhrase)]
+
     def ground_layer2(self, layer2_hypotheses: List[TokenizationHypothesis]) -> Tuple[List[TokenizationHypothesis], List[Layer2GroundingResult]]:
         """Multiply hypotheses based on grounding results using two-pass algorithm."""
         all_grounded_hypotheses = []
@@ -240,7 +209,7 @@ class Layer2SemanticGrounder:
             # Pass 1: Collect all potential groundings for each NP in this hypothesis
             np_grounding_options = []
             # this will handle conjoined NPs as well
-            nps = self.extract_noun_phrases([hypothesis])
+            nps = hypothesis.get_phrases(NounPhrase)
             for original_np in nps: 
                 # Get all possible groundings for this NP
                 grounding_result = self.ground_np(original_np)

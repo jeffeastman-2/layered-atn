@@ -6,10 +6,11 @@ This module provides semantic grounding capabilities for LATN Layer 3 Prepositio
 It bridges between parsed PrepositionalPhrase structures and spatial locations/relationships.
 """
 
-from typing import List, Optional, Tuple
-from dataclasses import dataclass
+from typing import List, Optional
+
+from latn.lexer.pp_attachment import expand_pp_attachments
+from latn.lexer.layer_result import LayerResult, Layer3GroundingResult
  
-from latn.pos.conjunction_phrase import ConjunctionPhrase
 from latn.pos.prepositional_phrase import PrepositionalPhrase
 from latn.lexer.vector_space import VectorSpace
 from latn.lexer.hypothesis import TokenizationHypothesis
@@ -20,26 +21,20 @@ from latn.lexer.scene_adapter import SceneAdapter
 from latn.lexer.grounding_promise import GroundingPromise, force_grounding
 
 
-@dataclass
-class Layer3GroundingResult:
-    """Result of Layer 3 semantic grounding operation."""
-    success: bool
-    confidence: float
-    resolved_object: Optional[VectorSpace] = None
-    description: str = ""
-    alternative_matches: List[Tuple[float, VectorSpace]] = None
-
-    def __post_init__(self):
-        if self.alternative_matches is None:
-            self.alternative_matches = []
-
-
 class Layer3SemanticGrounder:
     """Semantic grounding for LATN Layer 3 PrepositionalPhrase tokens."""
     
-    def __init__(self, scene_model: SceneAdapter):
+    def __init__(self, scene_model: Optional[SceneAdapter]):
         self.scene_model = scene_model
-    
+
+    def process(self, result: LayerResult, *, ground: bool) -> None:
+        # Expansion is syntactic. Validate during search only when grounded.
+        result.hypotheses = expand_pp_attachments(
+            result.hypotheses,
+            attachment_validator=self.validate_attachment_target if ground else None,
+            hypothesis_validator=self.validate_hypothesis if ground else None,
+        )
+
     def ground_layer3(self, layer3_hypotheses) -> List[TokenizationHypothesis]:
         """Two-pass PP attachment resolution with spatial validation and semantic grounding.
         
@@ -157,19 +152,5 @@ class Layer3SemanticGrounder:
         return True
     
     def extract_prepositional_phrases(self, layer3_hypotheses: List[TokenizationHypothesis]) -> List[PrepositionalPhrase]:
-        """Extract PrepositionalPhrase objects from Layer 3 hypotheses.
-        
-        Args:
-            layer3_hypotheses: List of Layer 3 tokenization hypotheses
-            
-        Returns:
-            List of PrepositionalPhrase objects found in the hypotheses
-        """
-        prepositional_phrases = []
-        
-        for hypothesis in layer3_hypotheses:
-            for token in hypothesis.tokens:
-                if token.phrase is not None and isinstance(token.phrase, PrepositionalPhrase):
-                    prepositional_phrases.append(token.phrase)
-
-        return prepositional_phrases
+        """Compatibility wrapper for direct phrase extraction."""
+        return [p for h in layer3_hypotheses for p in h.get_phrases(PrepositionalPhrase)]

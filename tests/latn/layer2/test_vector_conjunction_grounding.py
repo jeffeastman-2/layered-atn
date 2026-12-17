@@ -13,8 +13,12 @@ from latn.pos.noun_phrase import NounPhrase
 
 def _single_np(sentence: str):
     result = LATNLayerExecutor().execute_layer2(sentence, tokenize_only=True)
-    assert result.noun_phrases, f"no NPs found for {sentence!r}"
-    return result.noun_phrases[0]
+    hypothesis, = result.hypotheses
+    token, = hypothesis.get_tokens_of_type("NP")
+    group = token.phrase
+    expected = group.phrases if isinstance(group, ConjunctionPhrase) else [group]
+    assert result.noun_phrases == expected
+    return group
 
 
 def test_single_bracket_literal_grounds_to_one_vector():

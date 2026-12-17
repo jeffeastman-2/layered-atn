@@ -1,19 +1,16 @@
 # layered-atn
 LATN (Layered ATN) parses natural language through staged augmented transition networks — tokenize → noun / prepositional / verb phrases → sentence — scoring competing hypotheses in a vector-space model. Its built-in dimensions and vocabulary are grammatical only. A host supplies content vocabulary, executable semantic dimensions, world grounding, and any validation policies. The result is grounded, structured intent, not just a parse tree.
 
-## The layers
+## Parsing an utterance
 
-| Layer | Builds | Result |
-|-------|--------|--------|
-| L1 | tokens (lexical) | `Layer1Result` |
-| L2 | noun phrases (NP) | `Layer2Result` |
-| L3 | prepositional phrases (PP) | `Layer3Result` |
-| L4 | verb phrases (VP) | `Layer4Result` |
-| L5 | sentence phrases (SP) | `Layer5Result` |
+Applications call `latn.parser.parse(sentence, scene_model)` once per utterance.
+Omit the scene for syntax-only parsing. The returned `ParseResult` exposes
+`sentence_phrases`, `question_phrases`, `confidence`, `success` and `error`.
+Check the accepted interpretations before acting. A successful run can leave
+several alternatives or none.
 
-Each layer tokenizes and grounds on top of the one below; higher layers fold the
-lower phrases into composite tokens, carrying a semantic vector through the whole
-stack and keeping multiple hypotheses alive until grounding resolves them.
+Layer selection and hypothesis history are internal diagnostics. Older
+executor methods remain available for compatibility during host migration.
 
 ## The seams
 
@@ -58,14 +55,14 @@ shipped with stayed behind in Engraf — see Provenance.)
 ## Quick start
 
 ```python
-from latn.lexer.latn_layer_executor import LATNLayerExecutor
+from latn.parser import parse
 from latn.lexer.scene_adapter import SceneAdapter
 
 class MyScene(SceneAdapter):
     ...  # ground phrases to your domain's entities
 
-ex = LATNLayerExecutor(scene_model=MyScene())
-result = ex.execute_layer5(sentence)
+scene = MyScene()
+result = parse(sentence, scene)
 # result.sentence_phrases -> grounded sentence(s); each SP carries its predicate (the VP)
 ```
 
@@ -77,7 +74,7 @@ from latn.lexer.lexicon import use_lexicon
 
 register_dimensions(...)        # add executable domain axes
 with use_lexicon(my_lexicon):   # activate your vocabulary for the parse
-    result = ex.execute_layer5(sentence)
+    result = parse(sentence, scene)
 ```
 
 A complete integration — lexicon builder, scene adapter, dimension registration,
